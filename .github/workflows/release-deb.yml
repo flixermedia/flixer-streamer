@@ -1,0 +1,59 @@
+name: Publish DEB
+
+on:
+    push:
+        tags:
+            - "v*"
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: "Release tag to attach .deb assets to (defaults to latest tag)"
+                required: false
+
+permissions:
+    contents: write
+
+jobs:
+    deb:
+        strategy:
+            matrix:
+                arch: [amd64, arm64]
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+            - id: meta
+              run: |
+                  if [ "${{ github.ref_type }}" = "tag" ]; then
+                    tag="${{ github.ref_name }}"
+                  elif [ -n "${{ inputs.tag }}" ]; then
+                    tag="${{ inputs.tag }}"
+                  else
+                    tag="$(git describe --tags --abbrev=0)"
+                  fi
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+            - run: ./deploy/deb/build-deb.sh "${{ steps.meta.outputs.version }}" "${{ matrix.arch }}" dist-deb
+            - uses: softprops/action-gh-release@v2
+              with:
+                  tag_name: ${{ steps.meta.outputs.tag }}
+                  files: dist-deb/*.deb
+
+    publish-apt:
+        needs: [deb]
+        # Resolve tag for dispatch
+        if: env.APT_DISPATCH_TOKEN != ''
+        runs-on: ubuntu-latest
+        env:
+            APT_DISPATCH_TOKEN: ${{ secrets.APT_DISPATCH_TOKEN }}
+        steps:
+            - run: |
+                  curl -fsS -X POST \
+                    -H "Authorization: Bearer $APT_DISPATCH_TOKEN" \
+                    -H "Accept: application/vnd.github+json" \
+                    "https://api.github.com/repos/${{ vars.APT_REPO || 'flixermedia/flixer-apt' }}/dispatches" \
+                    -d '{"event_type":"publish-deb","client_payload":{"repo":"${{ github.repository }}","tag":"${{ inputs.tag || github.ref_name }}"}}'
