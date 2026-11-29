@@ -46,12 +46,12 @@ jobs:
     publish-apt:
         needs: [deb]
         # Resolve tag for dispatch
-        if: env.APT_DISPATCH_TOKEN != ''
         runs-on: ubuntu-latest
         env:
             APT_DISPATCH_TOKEN: ${{ secrets.APT_DISPATCH_TOKEN }}
         steps:
             - run: |
+                  if [ -z "$APT_DISPATCH_TOKEN" ]; then exit 0; fi
                   curl -fsS -X POST \
                     -H "Authorization: Bearer $APT_DISPATCH_TOKEN" \
                     -H "Accept: application/vnd.github+json" \
