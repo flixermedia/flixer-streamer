@@ -17,7 +17,7 @@ mkdir -p "$PKG_DIR/DEBIAN" "$PKG_DIR/usr/local/bin" "$PKG_DIR/lib/systemd/system
 (cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags="-s -w" -o "$PKG_DIR/usr/local/bin/flixer-streamer" ./cmd/flixer-streamer)
 chmod 0755 "$PKG_DIR/usr/local/bin/flixer-streamer"
 
-cat <<'EOF' >"$PKG_DIR/lib/systemd/system/flixer-streamer.service"
+cat <<EOF >"$PKG_DIR/lib/systemd/system/flixer-streamer.service"
 [Unit]
 Description=Flixer Media Streamer & Transcoder
 After=network.target flixer-logger.service
