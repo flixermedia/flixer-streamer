@@ -20,7 +20,8 @@ chmod 0755 "$PKG_DIR/usr/local/bin/flixer-streamer"
 cat <<EOF >"$PKG_DIR/lib/systemd/system/flixer-streamer.service"
 [Unit]
 Description=Flixer Media Streamer & Transcoder
-After=network.target flixer-logger.service
+After=network.target flixer-secrets.service flixer-logger.service flixer-api.service
+Wants=flixer-secrets.service flixer-logger.service flixer-api.service
 
 [Service]
 Type=simple
