@@ -13,6 +13,8 @@ permissions:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    outputs:
+      deb_version: ${{ steps.version.outputs.deb_version }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -21,9 +23,11 @@ jobs:
         id: version
         shell: bash
         run: |
+          base_version="$(tr -d '[:space:]' < VERSION)"
           short_sha="$(git rev-parse --short=7 HEAD)"
           echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
           echo "app_version=dev-$short_sha" >> "$GITHUB_OUTPUT"
+          echo "deb_version=${base_version}+dev.${{ github.run_number }}.${short_sha}" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -60,3 +64,24 @@ jobs:
             APP_VERSION=${{ steps.version.outputs.app_version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deb:
+    needs: docker
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BETA_APT_TOKEN || secrets.APT_DISPATCH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: ./deploy/deb/build-deb.sh "${{ needs.docker.outputs.deb_version }}" "${{ matrix.arch }}" dist-deb
+      - name: Upload .deb to private beta APT release
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "BETA_APT_TOKEN/APT_DISPATCH_TOKEN not set; skipping beta deb upload."; exit 0; fi
+          gh release view "dev-flixer-streamer" --repo flixermedia/flixer-apt-beta >/dev/null 2>&1 || \
+            gh release create "dev-flixer-streamer" --repo flixermedia/flixer-apt-beta --title "dev-flixer-streamer" --notes "Rolling dev .deb builds for flixer-streamer"
+          gh release upload "dev-flixer-streamer" dist-deb/*.deb --repo flixermedia/flixer-apt-beta --clobber
