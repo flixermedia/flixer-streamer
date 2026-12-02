@@ -58,6 +58,9 @@ cat <<'EOF' >"$PKG_DIR/DEBIAN/postinst"
 set -e
 if ! getent group flixer >/dev/null 2>&1; then groupadd --system flixer; fi
 if ! getent passwd flixer >/dev/null 2>&1; then useradd --system --gid flixer --home-dir /var/lib/flixer --shell /usr/sbin/nologin flixer; fi
+for grp in video render; do
+  if getent group "$grp" >/dev/null 2>&1; then usermod -aG "$grp" flixer || true; fi
+done
 chown -R flixer:flixer /var/cache/flixer
 systemctl daemon-reload || true
 EOF
