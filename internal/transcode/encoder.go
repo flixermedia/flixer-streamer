@@ -68,7 +68,7 @@ func (s Settings) resolved() Settings {
 // inputArgs are the ffmpeg options that must come before -i.
 func (s Settings) inputArgs() []string {
 	if s.resolved().HWAccel == "vaapi" {
-		return []string{"-vaapi_device", vaapiDevice}
+		return []string{"-vaapi_device", ResolveVaapiDevice()}
 	}
 	return nil
 }

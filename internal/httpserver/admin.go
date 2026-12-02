@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/flixermedia/flixer-streamer/internal/transcode"
 )
 
 // AdminKey derives the bearer key for the /admin endpoints from the shared
@@ -44,6 +46,10 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "transcode-cache/cleanup" && r.Method == http.MethodPost:
 		h.cleanupTranscodeCache(w)
+	case path == "transcoding/capabilities" && r.Method == http.MethodGet:
+		h.transcodingCapabilities(w, r)
+	case path == "transcoding/test" && r.Method == http.MethodPost:
+		h.testTranscoding(w, r)
 	case path == "sessions" && r.Method == http.MethodGet:
 		sessions, maxConcurrent := []any{}, 0
 		if h.transcoder != nil {
@@ -66,16 +72,59 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-	case path == "sessions" || hasID || path == "transcode-cache/cleanup":
+	case path == "sessions" || hasID || path == "transcode-cache/cleanup" || path == "transcoding/capabilities" || path == "transcoding/test":
 		allow := "GET, DELETE"
-		if path == "transcode-cache/cleanup" {
+		if path == "transcode-cache/cleanup" || path == "transcoding/test" {
 			allow = http.MethodPost
+		} else if path == "transcoding/capabilities" {
+			allow = http.MethodGet
 		}
 		w.Header().Set("Allow", allow)
 		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (h *Handler) ffmpegExecutable() string {
+	if h.transcoder != nil && h.transcoder.FFmpegPath() != "" {
+		return h.transcoder.FFmpegPath()
+	}
+	if env := strings.TrimSpace(os.Getenv("FFMPEG_PATH")); env != "" {
+		return env
+	}
+	return "ffmpeg"
+}
+
+func (h *Handler) transcodingCapabilities(w http.ResponseWriter, r *http.Request) {
+	caps := transcode.ProbeCapabilities(r.Context(), h.ffmpegExecutable())
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(caps)
+}
+
+func (h *Handler) testTranscoding(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		HWAccel        string  `json:"hwAccel"`
+		Preset         string  `json:"preset"`
+		CRF            int     `json:"crf"`
+		Threads        int     `json:"threads"`
+		MaxBitrateMbps float64 `json:"maxBitrateMbps"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		h.writeError(w, http.StatusBadRequest, "invalid_request", "Invalid transcode test payload")
+		return
+	}
+	result := transcode.TestEncode(r.Context(), h.ffmpegExecutable(), transcode.Settings{
+		HWAccel:        body.HWAccel,
+		Preset:         body.Preset,
+		CRF:            body.CRF,
+		Threads:        body.Threads,
+		MaxBitrateKbps: int(body.MaxBitrateMbps * 1000),
+	})
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 func (h *Handler) cleanupTranscodeCache(w http.ResponseWriter) {

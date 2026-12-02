@@ -368,6 +368,11 @@ func New(ffmpegPath, ffprobePath string, maxConcurrent int, logger *slog.Logger,
 	return t, nil
 }
 
+// FFmpegPath returns the configured ffmpeg executable path.
+func (t *Transcoder) FFmpegPath() string {
+	return t.ffmpegPath
+}
+
 type probeOutput struct {
 	Streams []struct {
 		Index     int    `json:"index"`
