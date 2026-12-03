@@ -317,8 +317,9 @@ type Transcoder struct {
 	ffmpegPath  string
 	ffprobePath string
 	limiter     limiter
-	settings    atomic.Pointer[Settings]
-	active      atomic.Int64
+	settings     atomic.Pointer[Settings]
+	gpuScheduler GPUScheduler
+	active       atomic.Int64
 	sessions    *registry
 	logger      *slog.Logger
 	logLevel    string
@@ -618,6 +619,11 @@ func (t *Transcoder) Settings() Settings {
 
 // SetSettings replaces the video encoder settings; sessions already running keep theirs.
 func (t *Transcoder) SetSettings(s Settings) { t.settings.Store(&s) }
+
+// AcquireGPU assigns an available GPU to s for the duration of a transcode job.
+func (t *Transcoder) AcquireGPU(s Settings) (Settings, func()) {
+	return t.gpuScheduler.Acquire(s)
+}
 
 // lineLogger turns ffmpeg's stderr lines into structured log records.
 type lineLogger struct {

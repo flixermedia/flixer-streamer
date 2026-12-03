@@ -84,11 +84,16 @@ func (h *Handler) handleHLS(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusNotFound, "not_found", "Not found")
 		return
 	}
-	options.Encoder = h.transcoder.Settings()
+	encoder := h.transcoder.Settings()
 	var plan transcode.Plan
 	if isAudioFile(locator.RelativePath) {
+		options.Encoder = encoder
 		plan, err = transcode.BuildAudioSegmentPlan(path, probe, index)
 	} else {
+		var releaseGPU func()
+		encoder, releaseGPU = h.transcoder.AcquireGPU(encoder)
+		defer releaseGPU()
+		options.Encoder = encoder
 		plan, err = transcode.BuildSegmentPlan(path, probe, index, options)
 	}
 	if err != nil {

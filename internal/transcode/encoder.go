@@ -3,6 +3,7 @@ package transcode
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // Settings are the video encoder choices an admin can change at runtime. The zero value means the defaults.
@@ -17,6 +18,10 @@ type Settings struct {
 	Threads int
 	// MaxBitrateKbps caps the video bitrate; 0 means no cap.
 	MaxBitrateKbps int
+	// GPUIndex selects a specific GPU index for NVENC (-gpu N); nil uses the default GPU.
+	GPUIndex *int
+	// VAAPIDevice overrides the /dev/dri/renderD* node for VAAPI; empty uses ResolveVaapiDevice().
+	VAAPIDevice string
 }
 
 const (
@@ -68,7 +73,11 @@ func (s Settings) resolved() Settings {
 // inputArgs are the ffmpeg options that must come before -i.
 func (s Settings) inputArgs() []string {
 	if s.resolved().HWAccel == "vaapi" {
-		return []string{"-vaapi_device", ResolveVaapiDevice()}
+		dev := strings.TrimSpace(s.VAAPIDevice)
+		if dev == "" {
+			dev = ResolveVaapiDevice()
+		}
+		return []string{"-vaapi_device", dev}
 	}
 	return nil
 }
@@ -126,7 +135,11 @@ func (s Settings) videoArgs() []string {
 	var args []string
 	switch s.HWAccel {
 	case "nvenc":
-		args = []string{"-c:v", "h264_nvenc", "-preset", nvencPreset(s.Preset), "-rc", "vbr", "-cq", crf, "-b:v", "0", "-profile:v", "high", "-pix_fmt", "yuv420p"}
+		args = []string{"-c:v", "h264_nvenc"}
+		if s.GPUIndex != nil && *s.GPUIndex >= 0 {
+			args = append(args, "-gpu", strconv.Itoa(*s.GPUIndex))
+		}
+		args = append(args, "-preset", nvencPreset(s.Preset), "-rc", "vbr", "-cq", crf, "-b:v", "0", "-profile:v", "high", "-pix_fmt", "yuv420p")
 	case "qsv":
 		args = []string{"-c:v", "h264_qsv", "-preset", qsvPreset(s.Preset), "-global_quality", crf, "-profile:v", "high", "-pix_fmt", "nv12"}
 	case "vaapi":
