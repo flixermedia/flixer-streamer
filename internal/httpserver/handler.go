@@ -46,6 +46,7 @@ type Handler struct {
 	subtitleDir        string
 	lyricsDir          string
 	transcoder         *transcode.Transcoder
+	gpuCollector       transcode.GPUCollector
 	pluginHooks        PluginHooks
 	permissionReporter *flixer.PermissionReporter
 	live               *liveProxy

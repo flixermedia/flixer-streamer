@@ -52,12 +52,15 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		h.testTranscoding(w, r)
 	case path == "sessions" && r.Method == http.MethodGet:
 		sessions, maxConcurrent := []any{}, 0
+		hwAccel := "none"
 		if h.transcoder != nil {
 			maxConcurrent = h.transcoder.MaxConcurrent()
+			hwAccel = h.transcoder.Settings().HWAccel
 			for _, session := range h.transcoder.Sessions() {
 				sessions = append(sessions, session)
 			}
 		}
+		gpu := h.gpuCollector.Collect(r.Context(), hwAccel)
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -65,6 +68,7 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			"maxTranscodes":        maxConcurrent,
 			"activeTranscodes":     h.activeTranscodes(),
 			"sessions":             sessions,
+			"gpu":                  gpu,
 		})
 	case hasID && id != "" && !strings.Contains(id, "/") && r.Method == http.MethodDelete:
 		if h.transcoder == nil || !h.transcoder.CancelSession(id) {
