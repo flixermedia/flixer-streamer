@@ -318,6 +318,7 @@ type Transcoder struct {
 	ffprobePath string
 	limiter     limiter
 	settings     atomic.Pointer[Settings]
+	allowedGPUs  atomic.Pointer[[]string]
 	gpuScheduler GPUScheduler
 	active       atomic.Int64
 	sessions    *registry
@@ -620,9 +621,23 @@ func (t *Transcoder) Settings() Settings {
 // SetSettings replaces the video encoder settings; sessions already running keep theirs.
 func (t *Transcoder) SetSettings(s Settings) { t.settings.Store(&s) }
 
+// AllowedGPUs returns the configured GPU IDs to include in scheduling (empty means all available GPUs).
+func (t *Transcoder) AllowedGPUs() []string {
+	if current := t.allowedGPUs.Load(); current != nil {
+		return *current
+	}
+	return nil
+}
+
+// SetAllowedGPUs updates the GPU IDs included in round-robin scheduling.
+func (t *Transcoder) SetAllowedGPUs(ids []string) {
+	cp := append([]string(nil), ids...)
+	t.allowedGPUs.Store(&cp)
+}
+
 // AcquireGPU assigns an available GPU to s for the duration of a transcode job.
 func (t *Transcoder) AcquireGPU(s Settings) (Settings, func()) {
-	return t.gpuScheduler.Acquire(s)
+	return t.gpuScheduler.Acquire(s, t.AllowedGPUs())
 }
 
 // lineLogger turns ffmpeg's stderr lines into structured log records.

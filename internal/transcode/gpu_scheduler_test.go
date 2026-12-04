@@ -50,3 +50,23 @@ func TestGPUSchedulerBalancesVAAPIDevices(t *testing.T) {
 		t.Fatalf("expected distinct VAAPI devices, got %q and %q", s1.VAAPIDevice, s2.VAAPIDevice)
 	}
 }
+
+func TestGPUSchedulerRespectsAllowedGPUs(t *testing.T) {
+	s := &GPUScheduler{
+		discover: func(hwAccel string) []string {
+			if hwAccel == "nvenc" {
+				return []string{"0", "1"}
+			}
+			return nil
+		},
+	}
+
+	s1, rel1 := s.Acquire(Settings{HWAccel: "nvenc"}, []string{"1"})
+	s2, rel2 := s.Acquire(Settings{HWAccel: "nvenc"}, []string{"1"})
+	defer rel1()
+	defer rel2()
+
+	if s1.GPUIndex == nil || *s1.GPUIndex != 1 || s2.GPUIndex == nil || *s2.GPUIndex != 1 {
+		t.Fatalf("expected both jobs on allowed GPU 1, got %v and %v", s1.GPUIndex, s2.GPUIndex)
+	}
+}

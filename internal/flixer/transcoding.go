@@ -27,15 +27,17 @@ const (
 type TranscodingSettings struct {
 	Encoder       transcode.Settings
 	MaxConcurrent *int
+	GPUDevices    []string
 }
 
 type transcodingResponse struct {
-	HWAccel        string `json:"hwAccel"`
-	Preset         string `json:"preset"`
-	CRF            int    `json:"crf"`
-	Threads        int    `json:"threads"`
-	MaxBitrateKbps int    `json:"maxBitrateKbps"`
-	MaxConcurrent  *int   `json:"maxConcurrent"`
+	HWAccel        string   `json:"hwAccel"`
+	Preset         string   `json:"preset"`
+	CRF            int      `json:"crf"`
+	Threads        int      `json:"threads"`
+	MaxBitrateKbps int      `json:"maxBitrateKbps"`
+	MaxConcurrent  *int     `json:"maxConcurrent"`
+	GPUDevices     []string `json:"gpuDevices"`
 }
 
 // FetchTranscoding asks flixer for the transcoding settings, signed like FetchRoots.
@@ -66,6 +68,7 @@ func FetchTranscoding(ctx context.Context, client *http.Client, baseURL string, 
 	return TranscodingSettings{
 		Encoder:       transcode.Settings{HWAccel: body.HWAccel, Preset: body.Preset, CRF: body.CRF, Threads: body.Threads, MaxBitrateKbps: body.MaxBitrateKbps},
 		MaxConcurrent: body.MaxConcurrent,
+		GPUDevices:    body.GPUDevices,
 	}, nil
 }
 
@@ -91,6 +94,7 @@ func SyncTranscoding(ctx context.Context, transcoder *transcode.Transcoder, base
 				logger.Info("transcoding settings updated", "hwAccel", settings.Encoder.HWAccel, "preset", settings.Encoder.Preset, "crf", settings.Encoder.CRF, "threads", settings.Encoder.Threads, "maxBitrateKbps", settings.Encoder.MaxBitrateKbps)
 			}
 			transcoder.SetSettings(settings.Encoder)
+			transcoder.SetAllowedGPUs(settings.GPUDevices)
 			if settings.MaxConcurrent != nil {
 				transcoder.SetMaxConcurrent(*settings.MaxConcurrent)
 			}

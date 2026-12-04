@@ -21,12 +21,21 @@ type EncoderCapability struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+// GPUDeviceOption describes a GPU available for hardware transcoding.
+type GPUDeviceOption struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Vendor  string `json:"vendor"`
+	HWAccel string `json:"hwAccel"`
+}
+
 // Capabilities reports the host/container ffmpeg and GPU transcoding capabilities.
 type Capabilities struct {
 	FFmpegAvailable    bool                `json:"ffmpegAvailable"`
 	FFmpegVersion      string              `json:"ffmpegVersion,omitempty"`
 	VaapiDevices       []string            `json:"vaapiDevices"`
 	SelectedVaapi      string              `json:"selectedVaapiDevice,omitempty"`
+	GPUs               []GPUDeviceOption   `json:"gpus"`
 	Encoders           []EncoderCapability `json:"encoders"`
 	RecommendedHwAccel string              `json:"recommendedHwAccel"`
 }
@@ -138,6 +147,7 @@ func ProbeCapabilities(ctx context.Context, ffmpegPath string) Capabilities {
 	caps := Capabilities{
 		VaapiDevices:       vaapiDevices,
 		SelectedVaapi:      selectedVaapi,
+		GPUs:               discoverGPUOptions(ctx, vaapiDevices),
 		RecommendedHwAccel: "none",
 	}
 

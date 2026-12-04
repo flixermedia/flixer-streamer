@@ -22,7 +22,8 @@ type GPUScheduler struct {
 }
 
 // Acquire assigns an available GPU to s for the duration of a transcode job and returns a release function.
-func (g *GPUScheduler) Acquire(s Settings) (Settings, func()) {
+// When allowedGPUs is non-empty, only matching GPU IDs are considered (falling back to all if none match).
+func (g *GPUScheduler) Acquire(s Settings, allowedGPUs ...[]string) (Settings, func()) {
 	resolved := s.resolved()
 	if resolved.HWAccel != "nvenc" && resolved.HWAccel != "vaapi" {
 		return s, func() {}
@@ -41,6 +42,23 @@ func (g *GPUScheduler) Acquire(s Settings) (Settings, func()) {
 	candidates := discover(resolved.HWAccel)
 	if len(candidates) == 0 {
 		return s, func() {}
+	}
+	if len(allowedGPUs) > 0 && len(allowedGPUs[0]) > 0 {
+		allowed := make(map[string]struct{}, len(allowedGPUs[0]))
+		for _, id := range allowedGPUs[0] {
+			if trimmed := strings.TrimSpace(id); trimmed != "" {
+				allowed[trimmed] = struct{}{}
+			}
+		}
+		var filtered []string
+		for _, c := range candidates {
+			if _, ok := allowed[c]; ok {
+				filtered = append(filtered, c)
+			}
+		}
+		if len(filtered) > 0 {
+			candidates = filtered
+		}
 	}
 
 	key := g.pickAndIncrement(resolved.HWAccel, candidates)
@@ -150,4 +168,51 @@ func discoverNvidiaGPUIndices() []string {
 		indices = append(indices, strconv.Itoa(n))
 	}
 	return indices
+}
+
+func discoverGPUOptions(ctx context.Context, vaapiDevices []string) []GPUDeviceOption {
+	options := []GPUDeviceOption{}
+	if smiPath, err := exec.LookPath("nvidia-smi"); err == nil {
+		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		out, err := exec.CommandContext(probeCtx, smiPath, "--query-gpu=index,name", "--format=csv,noheader,nounits").Output()
+		cancel()
+		if err == nil {
+			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+				parts := strings.SplitN(strings.TrimSpace(line), ",", 2)
+				if len(parts) < 1 {
+					continue
+				}
+				id := strings.TrimSpace(parts[0])
+				if _, err := strconv.Atoi(id); err != nil {
+					continue
+				}
+				name := "NVIDIA GPU " + id
+				if len(parts) == 2 && strings.TrimSpace(parts[1]) != "" {
+					name = strings.TrimSpace(parts[1])
+				}
+				options = append(options, GPUDeviceOption{ID: id, Name: name, Vendor: "nvidia", HWAccel: "nvenc"})
+			}
+		}
+	} else {
+		for _, id := range discoverNvidiaGPUIndices() {
+			options = append(options, GPUDeviceOption{ID: id, Name: "NVIDIA GPU " + id, Vendor: "nvidia", HWAccel: "nvenc"})
+		}
+	}
+
+	for _, dev := range vaapiDevices {
+		if !isDeviceReadable(dev) {
+			continue
+		}
+		base := filepath.Base(dev)
+		vendorHex := strings.ToLower(readTrimmedFile(filepath.Join("/sys/class/drm", base, "device", "vendor")))
+		vendor := drmVendorName(vendorHex)
+		name := base
+		if vendor == "intel" {
+			name = "Intel GPU (" + base + ")"
+		} else if vendor == "amd" {
+			name = "AMD GPU (" + base + ")"
+		}
+		options = append(options, GPUDeviceOption{ID: dev, Name: name, Vendor: vendor, HWAccel: "vaapi"})
+	}
+	return options
 }
