@@ -76,6 +76,31 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	case strings.HasPrefix(path, "radio/stations/") && r.Method == http.MethodPost:
+		rest := strings.TrimPrefix(path, "radio/stations/")
+		parts := strings.Split(rest, "/")
+		if len(parts) != 2 || parts[0] == "" {
+			http.NotFound(w, r)
+			return
+		}
+		if h.radio == nil {
+			h.writeError(w, http.StatusServiceUnavailable, "radio_unavailable", "Radio manager is unavailable")
+			return
+		}
+		switch parts[1] {
+		case "start":
+			h.radio.Start(parts[0])
+		case "skip":
+			h.radio.Skip(parts[0])
+		case "seek-tail":
+			h.radio.SeekTail(parts[0])
+		case "stop":
+			h.radio.Stop(parts[0])
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case path == "sessions" || hasID || path == "transcode-cache/cleanup" || path == "transcoding/capabilities" || path == "transcoding/test":
 		allow := "GET, DELETE"
 		if path == "transcode-cache/cleanup" || path == "transcoding/test" {

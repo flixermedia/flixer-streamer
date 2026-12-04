@@ -18,6 +18,7 @@ import (
 	"github.com/flixermedia/flixer-streamer/internal/logging"
 	"github.com/flixermedia/flixer-streamer/internal/media"
 	"github.com/flixermedia/flixer-streamer/internal/monitoring"
+	"github.com/flixermedia/flixer-streamer/internal/radio"
 	"github.com/flixermedia/flixer-streamer/internal/transcode"
 )
 
@@ -82,14 +83,17 @@ func main() {
 	pluginHooks := flixer.NewPluginHooks(cfg.FlixerURL, []byte(cfg.TokenSecret), logger)
 	monitoring.Go(func() { pluginHooks.Sync(ctx) })
 
+	radioManager := radio.NewManager(cfg.FlixerURL, []byte(cfg.TokenSecret), resolver, cfg.FFmpegPath, logger)
+
 	handler := httpserver.NewHandler(httpserver.Options{
-		Secret:         []byte(cfg.TokenSecret),
-		Resolver:       resolver,
-		TranscodeDir:   cfg.TranscodeDir,
-		TrickplayDir:   cfg.TrickplayDir,
-		SubtitleDir:    cfg.SubtitleDir,
-		LyricsDir:      cfg.LyricsDir,
+		Secret:             []byte(cfg.TokenSecret),
+		Resolver:           resolver,
+		TranscodeDir:       cfg.TranscodeDir,
+		TrickplayDir:       cfg.TrickplayDir,
+		SubtitleDir:        cfg.SubtitleDir,
+		LyricsDir:          cfg.LyricsDir,
 		Transcoder:         transcoder,
+		Radio:              radioManager,
 		PluginHooks:        pluginHooks,
 		PermissionReporter: flixer.NewPermissionReporter(cfg.FlixerURL, []byte(cfg.TokenSecret), logger),
 		AllowedOrigins:     cfg.AllowedOrigins,

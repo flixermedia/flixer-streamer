@@ -18,6 +18,7 @@ import (
 
 	"github.com/flixermedia/flixer-streamer/internal/flixer"
 	"github.com/flixermedia/flixer-streamer/internal/media"
+	"github.com/flixermedia/flixer-streamer/internal/radio"
 	"github.com/flixermedia/flixer-streamer/internal/token"
 	"github.com/flixermedia/flixer-streamer/internal/transcode"
 )
@@ -32,6 +33,7 @@ type Options struct {
 	// LyricsDir holds lyrics the indexer downloaded, named <track id>.lrc.
 	LyricsDir      string
 	Transcoder         *transcode.Transcoder
+	Radio              *radio.Manager
 	PluginHooks        PluginHooks
 	PermissionReporter *flixer.PermissionReporter
 	AllowedOrigins     []string
@@ -46,6 +48,7 @@ type Handler struct {
 	subtitleDir        string
 	lyricsDir          string
 	transcoder         *transcode.Transcoder
+	radio              *radio.Manager
 	gpuCollector       transcode.GPUCollector
 	pluginHooks        PluginHooks
 	permissionReporter *flixer.PermissionReporter
@@ -71,6 +74,7 @@ func NewHandler(options Options) http.Handler {
 		subtitleDir:    options.SubtitleDir,
 		lyricsDir:      options.LyricsDir,
 		transcoder:         options.Transcoder,
+		radio:              options.Radio,
 		pluginHooks:        options.PluginHooks,
 		permissionReporter: options.PermissionReporter,
 		live:               newLiveProxy(),
@@ -149,6 +153,10 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(r.URL.Path, "/info/") {
 			h.handleInfo(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/radio/") {
+			h.handleRadio(w, r)
 			return
 		}
 		http.NotFound(w, r)
