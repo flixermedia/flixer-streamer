@@ -9,6 +9,10 @@ import (
 )
 
 func (h *Handler) handleRadio(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/radio/ingest/") {
+		h.handleRadioIngest(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")

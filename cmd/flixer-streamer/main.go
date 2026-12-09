@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -112,8 +113,14 @@ func main() {
 
 	serverErrors := make(chan error, 1)
 	monitoring.Go(func() {
-		logger.Info("streamer listening", "address", server.Addr)
-		serverErrors <- server.ListenAndServe()
+		baseListener, err := net.Listen("tcp", server.Addr)
+		if err != nil {
+			serverErrors <- err
+			return
+		}
+		muxed := radio.WrapListener(baseListener, radioManager.HandleRTMPConn)
+		logger.Info("streamer listening (HTTP + RTMP)", "address", server.Addr)
+		serverErrors <- server.Serve(muxed)
 	})
 
 	select {

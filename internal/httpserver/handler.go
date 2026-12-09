@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -96,7 +97,8 @@ func (h *Handler) reportPermission(operation, path string, err error) {
 }
 
 func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
-	if !h.applyCORS(w, r) {
+	isRadioIngest := strings.HasPrefix(r.URL.Path, "/streamer/radio/ingest/")
+	if !isRadioIngest && !h.applyCORS(w, r) {
 		h.writeError(w, http.StatusForbidden, "origin_not_allowed", "Origin is not allowed")
 		return
 	}
@@ -618,6 +620,19 @@ func (w *statusRecorder) ReadFrom(reader io.Reader) (int64, error) {
 
 func (w *statusRecorder) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
+}
+
+func (w *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if hj, ok := w.ResponseWriter.(http.Hijacker); ok {
+		return hj.Hijack()
+	}
+	return nil, nil, errors.New("response does not implement http.Hijacker")
+}
+
+func (w *statusRecorder) Flush() {
+	if fl, ok := w.ResponseWriter.(http.Flusher); ok {
+		fl.Flush()
+	}
 }
 
 func (h *Handler) withLogging(next http.Handler) http.Handler {

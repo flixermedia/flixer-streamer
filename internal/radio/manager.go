@@ -82,6 +82,7 @@ type stationRuntime struct {
 	mu            sync.Mutex
 	listeners     map[chan []byte]struct{}
 	running       bool
+	manualIngest  bool
 	stopRequested bool
 	skipRequested bool
 	seekTail      bool
@@ -113,6 +114,11 @@ func NewManager(flixerURL string, secret []byte, resolver *media.Resolver, ffmpe
 	}
 }
 
+// FFmpegPath returns the configured ffmpeg binary path.
+func (m *Manager) FFmpegPath() string {
+	return m.ffmpegPath
+}
+
 func (m *Manager) getOrCreate(stationID string) *stationRuntime {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -142,7 +148,7 @@ func (m *Manager) Subscribe(stationID string) (<-chan []byte, func()) {
 	}
 	rt.listeners[ch] = struct{}{}
 	count := len(rt.listeners)
-	shouldStart := !rt.running
+	shouldStart := !rt.running && !rt.manualIngest
 	if shouldStart {
 		rt.running = true
 		rt.stopRequested = false
@@ -245,7 +251,7 @@ func (rt *stationRuntime) removeListener(ch chan []byte) {
 	count := len(rt.listeners)
 	pauseWhenIdle := rt.pauseWhenIdle
 	grace := rt.idleGraceSec
-	if count == 0 && pauseWhenIdle && rt.running {
+	if count == 0 && pauseWhenIdle && rt.running && !rt.manualIngest {
 		if grace < 2 {
 			grace = 2
 		}
@@ -264,6 +270,87 @@ func (rt *stationRuntime) removeListener(ch chan []byte) {
 	rt.mu.Unlock()
 
 	rt.manager.sendEventAsync(rt.id, EventPayload{Type: "listeners", ListenerCount: count})
+}
+
+// StartManualIngest prepares a station's MP3 encoder for live manual audio input (RTMP or WebSocket).
+func (m *Manager) StartManualIngest(stationID string, bitrateKbps int) (io.WriteCloser, func(), error) {
+	rt := m.getOrCreate(stationID)
+	rt.stopNow()
+
+	rt.mu.Lock()
+	if rt.idleTimer != nil {
+		rt.idleTimer.Stop()
+		rt.idleTimer = nil
+	}
+	rt.running = true
+	rt.manualIngest = true
+	rt.stopRequested = false
+	rt.pauseWhenIdle = false
+	ctx, cancel := context.WithCancel(context.Background())
+	rt.cancel = cancel
+	rt.mu.Unlock()
+
+	stdin, err := rt.ensureEncoder(ctx, bitrateKbps)
+	if err != nil {
+		cancel()
+		rt.mu.Lock()
+		rt.running = false
+		rt.manualIngest = false
+		rt.mu.Unlock()
+		return nil, nil, err
+	}
+
+	m.sendEventAsync(stationID, EventPayload{Type: "ingest-started", ListenerCount: m.ListenerCount(stationID)})
+
+	var once sync.Once
+	cleanup := func() {
+		once.Do(func() {
+			rt.mu.Lock()
+			rt.manualIngest = false
+			rt.mu.Unlock()
+			rt.stopNow()
+			m.sendEventAsync(stationID, EventPayload{Type: "ingest-stopped", ListenerCount: m.ListenerCount(stationID)})
+		})
+	}
+	return stdin, cleanup, nil
+}
+
+// VerifyRTMPPublish checks with flixer whether the global stream key and station ID are authorized for RTMP publishing.
+func (m *Manager) VerifyRTMPPublish(ctx context.Context, streamKey, stationID string) (int, bool, error) {
+	if strings.TrimSpace(m.flixerURL) == "" {
+		return 192, false, errors.New("flixer URL not configured")
+	}
+	body, _ := json.Marshal(map[string]string{
+		"streamKey": streamKey,
+		"stationId": stationID,
+	})
+	endpoint := fmt.Sprintf("%s/api/streamer/radio/rtmp/auth", strings.TrimRight(m.flixerURL, "/"))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return 192, false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	m.signRequest(req)
+
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return 192, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 192, false, fmt.Errorf("rtmp auth returned status %d", resp.StatusCode)
+	}
+	var out struct {
+		Allowed          bool `json:"allowed"`
+		AudioBitrateKbps int  `json:"audioBitrateKbps"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return 192, false, err
+	}
+	if out.AudioBitrateKbps < 96 {
+		out.AudioBitrateKbps = 192
+	}
+	return out.AudioBitrateKbps, out.Allowed, nil
 }
 
 func (rt *stationRuntime) stopNow() {
