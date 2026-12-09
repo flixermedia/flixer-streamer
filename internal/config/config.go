@@ -106,7 +106,7 @@ func Load() (Config, error) {
 		MaxTranscodes:  maxTranscodes,
 		TranscodeDir:   envOrDefault("TRANSCODE_DIR", dataSubdir("cache/transcode", "./cache/transcode")),
 		TrickplayDir:   trickplayDir,
-		LyricsDir:      envOrDefault("LYRICS_PATH", dataSubdir("cache/library/lyrics", "./cache/library/lyrics")),
+		LyricsDir:      envOrDefault("LYRICS_PATH", dataSubdir("cache/library/lyrics", "/data/cache/library/lyrics")),
 		SubtitleDir:    envOrDefault("SUBTITLE_DIR", trickplayDir),
 		AllowedOrigins: splitNonEmpty(os.Getenv("ALLOWED_ORIGINS"), ","),
 		LogLevel:       level,
