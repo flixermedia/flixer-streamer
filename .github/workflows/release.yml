@@ -11,11 +11,12 @@ permissions:
   packages: write
 
 jobs:
-  docker:
-    runs-on: ubuntu-latest
+  prepare:
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       new_release: ${{ steps.version.outputs.new_release }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -35,11 +36,27 @@ jobs:
           else
             new_release=true
           fi
+          short_sha="$(git rev-parse --short=7 HEAD)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "new_release=$new_release" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+  docker-build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            platform: linux/amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -57,36 +74,82 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Prepare image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            ghcr.io/flixermedia/flixer-streamer
-            flixermedia/flixer-streamer
-          tags: |
-            type=raw,value=${{ steps.version.outputs.version }},enable=${{ steps.version.outputs.new_release == 'true' }}
-            type=sha,prefix=sha-
-            type=raw,value=latest
-
-      - name: Build and publish Docker image
+      - name: Build and push arch digest
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          platforms: ${{ matrix.platform }}
+          outputs: |
+            type=image,name=ghcr.io/flixermedia/flixer-streamer,push-by-digest=true,name-canonical=true,push=true
+            type=image,name=docker.io/flixermedia/flixer-streamer,push-by-digest=true,name-canonical=true,push=true
           build-args: |
-            APP_VERSION=${{ steps.version.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            APP_VERSION=${{ needs.prepare.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+
+      - name: Save digest
+        run: |
+          mkdir -p /tmp/digests
+          printf '%s' "${{ steps.build.outputs.digest }}" > "/tmp/digests/${{ matrix.arch }}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/${{ matrix.arch }}
+          retention-days: 1
+
+  docker:
+    needs: [prepare, docker-build]
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ needs.prepare.outputs.version }}
+      new_release: ${{ needs.prepare.outputs.new_release }}
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - name: Merge multi-arch manifests
+        run: |
+          AMD64_DIGEST="$(cat /tmp/digests/amd64)"
+          ARM64_DIGEST="$(cat /tmp/digests/arm64)"
+          VERSION="${{ needs.prepare.outputs.version }}"
+          SHORT_SHA="${{ needs.prepare.outputs.short_sha }}"
+          NEW_RELEASE="${{ needs.prepare.outputs.new_release }}"
+          for REG in ghcr.io/flixermedia/flixer-streamer docker.io/flixermedia/flixer-streamer; do
+            TAGS=(-t "${REG}:latest" -t "${REG}:sha-${SHORT_SHA}")
+            if [ "$NEW_RELEASE" = "true" ]; then
+              TAGS+=(-t "${REG}:${VERSION}")
+            fi
+            docker buildx imagetools create "${TAGS[@]}" "${REG}@${AMD64_DIGEST}" "${REG}@${ARM64_DIGEST}"
+          done
 
       - name: Create tag and GitHub Release
-        if: steps.version.outputs.new_release == 'true'
+        if: needs.prepare.outputs.new_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: v${{ needs.prepare.outputs.version }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
 
@@ -96,7 +159,7 @@ jobs:
     strategy:
       matrix:
         arch: [amd64, arm64]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -111,7 +174,7 @@ jobs:
   publish-apt:
     needs: [docker, deb]
     if: needs.docker.outputs.new_release == 'true' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       APT_DISPATCH_TOKEN: ${{ secrets.APT_DISPATCH_TOKEN }}
     steps:
