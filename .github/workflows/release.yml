@@ -80,6 +80,7 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          provenance: false
           outputs: |
             type=image,name=ghcr.io/flixermedia/flixer-streamer,push-by-digest=true,name-canonical=true,push=true
             type=image,name=docker.io/flixermedia/flixer-streamer,push-by-digest=true,name-canonical=true,push=true
