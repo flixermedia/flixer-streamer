@@ -120,6 +120,8 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
 		h.handleHealth(w, r)
 	case "/stream/", "/stream":
 		h.writeError(w, http.StatusUnauthorized, "invalid_token", "A valid stream token is required")
+	case "/books/", "/books":
+		h.writeError(w, http.StatusUnauthorized, "invalid_token", "A valid book token is required")
 	default:
 		if strings.HasPrefix(r.URL.Path, "/trailer/") {
 			h.handleTrailer(w, r)
@@ -127,6 +129,10 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(r.URL.Path, "/live/") {
 			h.handleLive(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/books/") {
+			h.handleBook(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/stream/") {
@@ -643,6 +649,8 @@ func (h *Handler) withLogging(next http.Handler) http.Handler {
 		route := "other"
 		if r.URL.Path == "/healthz" {
 			route = "/healthz"
+		} else if strings.HasPrefix(r.URL.Path, "/books/") {
+			route = "/books/{token}"
 		} else if strings.HasPrefix(r.URL.Path, "/stream/") {
 			route = "/stream/{token}"
 		} else if strings.HasPrefix(r.URL.Path, "/live/") {

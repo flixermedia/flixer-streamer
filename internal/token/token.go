@@ -164,7 +164,7 @@ func DecryptLocator(encoded string, secret []byte) (Locator, error) {
 		return locator, errors.New("invalid decrypted media locator")
 	}
 	switch locator.Type {
-	case "":
+	case "", "book":
 		if locator.RootID == "" || locator.RelativePath == "" || locator.URL != "" {
 			return Locator{}, errors.New("media locator is incomplete")
 		}
