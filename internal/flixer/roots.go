@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	rootsPath      = "/api/streamer/media-roots"
+	rootsPath      = "/api/v1/streamer/media-roots"
 	signingContext = "flixer-streamer:media-roots:v1"
 	requestTimeout = 5 * time.Second
 	retryInterval  = 2 * time.Second

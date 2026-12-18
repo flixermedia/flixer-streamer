@@ -52,19 +52,19 @@ func TestPluginAuthorizationCannotBypassCoreAndFailuresFallBack(t *testing.T) {
 	hooks := &testPluginHooks{result: flixer.PluginHookResult{Allowed: &denied}}
 	handler := NewHandler(Options{Secret: secret, Resolver: resolver, PluginHooks: hooks})
 	invalid := httptest.NewRecorder()
-	handler.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, "/streamer/stream/invalid", nil))
+	handler.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, "/api/v1/streams/invalid", nil))
 	if invalid.Code != http.StatusUnauthorized || hooks.calls != 0 {
 		t.Fatalf("invalid token status=%d calls=%d", invalid.Code, hooks.calls)
 	}
 	validToken := createStreamToken(t, secret, "movies", "movie.mp4")
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/stream/"+validToken, nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/streams/"+validToken, nil))
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("plugin denial status=%d", response.Code)
 	}
 	hooks.err = context.DeadlineExceeded
 	response = httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/stream/"+validToken, nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/streams/"+validToken, nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("plugin failure must use core decision, status=%d", response.Code)
 	}
@@ -114,7 +114,7 @@ func TestStreamServesByteRangeWithValidToken(t *testing.T) {
 	})
 
 	token := createStreamToken(t, secret, "movies", "movie.mp4")
-	request := httptest.NewRequest(http.MethodGet, "/streamer/stream/"+token, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/streams/"+token, nil)
 	request.Header.Set("Range", "bytes=2-5")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -138,7 +138,7 @@ func TestStreamRejectsMissingOrInvalidToken(t *testing.T) {
 		Secret: []byte("test-secret-that-is-at-least-thirty-two-bytes"),
 		Logger: slog.New(slog.NewTextHandler(bytes.NewBuffer(nil), nil)),
 	})
-	for _, url := range []string{"/streamer/stream/", "/streamer/stream/not-a-jwt"} {
+	for _, url := range []string{"/api/v1/streams/", "/api/v1/streams/not-a-jwt"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, url, nil))
 		if response.Code != http.StatusUnauthorized {
@@ -147,7 +147,7 @@ func TestStreamRejectsMissingOrInvalidToken(t *testing.T) {
 
 	}
 
-	for _, url := range []string{"/stream/not-a-jwt", "/healthz"} {
+	for _, url := range []string{"/stream/not-a-jwt", "/streamer/stream/not-a-jwt"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, url, nil))
 		if response.Code != http.StatusNotFound {
@@ -162,8 +162,8 @@ func TestHealthEndpoint(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(bytes.NewBuffer(nil), nil)),
 	})
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/healthz", nil))
-	if response.Code != http.StatusOK || response.Body.String() != "{\"activeTranscodes\":0,\"status\":\"ok\",\"version\":\"1.2.3\"}\n" {
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if response.Code != http.StatusOK || response.Body.String() != "{\"data\":{\"activeTranscodes\":0,\"status\":\"ok\",\"version\":\"1.2.3\"}}\n" {
 		t.Fatalf("health response = %d %q", response.Code, response.Body.String())
 	}
 }
@@ -176,12 +176,12 @@ func TestAdminSessionsRequireKey(t *testing.T) {
 	})
 
 	denied := httptest.NewRecorder()
-	handler.ServeHTTP(denied, httptest.NewRequest(http.MethodGet, "/streamer/admin/sessions", nil))
+	handler.ServeHTTP(denied, httptest.NewRequest(http.MethodGet, "/api/v1/admin/sessions", nil))
 	if denied.Code != http.StatusUnauthorized {
 		t.Fatalf("no key: status = %d, want 401", denied.Code)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/streamer/admin/sessions", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/admin/sessions", nil)
 	request.Header.Set("Authorization", "Bearer "+AdminKey(secret))
 	allowed := httptest.NewRecorder()
 	handler.ServeHTTP(allowed, request)
@@ -189,7 +189,7 @@ func TestAdminSessionsRequireKey(t *testing.T) {
 		t.Fatalf("valid key: %d %s", allowed.Code, allowed.Body)
 	}
 
-	del := httptest.NewRequest(http.MethodDelete, "/streamer/admin/sessions/missing", nil)
+	del := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/sessions/missing", nil)
 	del.Header.Set("Authorization", "Bearer "+AdminKey(secret))
 	missing := httptest.NewRecorder()
 	handler.ServeHTTP(missing, del)
@@ -219,16 +219,16 @@ func TestAdminTranscodeCleanupRemovesOnlyExpiredFiles(t *testing.T) {
 	handler := NewHandler(Options{Secret: secret, TranscodeDir: cache})
 
 	denied := httptest.NewRecorder()
-	handler.ServeHTTP(denied, httptest.NewRequest(http.MethodPost, "/streamer/admin/transcode-cache/cleanup", nil))
+	handler.ServeHTTP(denied, httptest.NewRequest(http.MethodDelete, "/api/v1/admin/transcoding/cache", nil))
 	if denied.Code != http.StatusUnauthorized {
 		t.Fatalf("missing key: status = %d, want %d", denied.Code, http.StatusUnauthorized)
 	}
 
-	request := httptest.NewRequest(http.MethodPost, "/streamer/admin/transcode-cache/cleanup", nil)
+	request := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/transcoding/cache", nil)
 	request.Header.Set("Authorization", "Bearer "+AdminKey(secret))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || response.Body.String() != "{\"removed\":1}\n" {
+	if response.Code != http.StatusOK || response.Body.String() != "{\"data\":{\"removed\":1}}\n" {
 		t.Fatalf("cleanup response = %d %q", response.Code, response.Body.String())
 	}
 	for _, path := range []string{oldPath, recentPath, outsidePath} {
@@ -356,7 +356,7 @@ func TestLyricsPreferStoredCopyOverSidecar(t *testing.T) {
 
 	get := func() string {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/lyrics/"+tok, nil))
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/streams/" + tok + "/lyrics", nil))
 		if response.Code != http.StatusOK {
 			t.Fatalf("status = %d: %s", response.Code, response.Body)
 		}
@@ -387,7 +387,7 @@ func TestStreamRefusesOriginalBytesWithoutDirectClaim(t *testing.T) {
 
 	denyDirect = true
 	defer func() { denyDirect = false }()
-	request := httptest.NewRequest(http.MethodGet, "/streamer/stream/"+createStreamToken(t, secret, "music", "song.flac"), nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/streams/"+createStreamToken(t, secret, "music", "song.flac"), nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {

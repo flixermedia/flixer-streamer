@@ -29,7 +29,7 @@ func TestRetryPreservesIDsAndFlushes(t *testing.T) {
 	var mu sync.Mutex
 	var requests [][]Event
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/logs/batch" || r.Header.Get("Authorization") != "Bearer "+strings.Repeat("x", 32) ||
+		if r.URL.Path != "/api/v1/logs" || r.Header.Get("Authorization") != "Bearer "+strings.Repeat("x", 32) ||
 			r.Header.Get("X-Flixer-Log-Schema") != "1" {
 			t.Error("unexpected request")
 		}

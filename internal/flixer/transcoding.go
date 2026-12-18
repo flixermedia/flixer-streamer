@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	transcodingPath    = "/api/streamer/transcoding"
+	transcodingPath    = "/api/v1/streamer/transcoding"
 	transcodingContext = "flixer-streamer:transcoding:v1"
 )
 

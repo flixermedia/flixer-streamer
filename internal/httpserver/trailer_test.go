@@ -39,7 +39,7 @@ func TestTrailerProxyRealUpstream(t *testing.T) {
 	secret := []byte("test-secret-that-is-at-least-thirty-two-bytes")
 	raw := createIPTVToken(t, secret, token.Locator{Type: "trailer", URL: target}, time.Now().Add(time.Hour))
 	handler := NewHandler(Options{Secret: secret})
-	request := httptest.NewRequest(http.MethodGet, "/streamer/trailer/"+raw, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/trailers/"+raw, nil)
 	request.Header.Set("Range", "bytes=0-1023")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -79,13 +79,13 @@ func TestTrailerEndpointRejectsWrongLocatorAndInvalidToken(t *testing.T) {
 	} {
 		raw := createIPTVToken(t, secret, locator, time.Now().Add(time.Hour))
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/trailer/"+raw, nil))
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/trailers/"+raw, nil))
 		if response.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401", response.Code)
 		}
 	}
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/trailer/not-a-token", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/trailers/not-a-token", nil))
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("invalid token status = %d, want 401", response.Code)
 	}
@@ -95,7 +95,7 @@ func TestTrailerLocatorRejectedByOtherEndpoints(t *testing.T) {
 	secret := []byte("test-secret-that-is-at-least-thirty-two-bytes")
 	raw := createIPTVToken(t, secret, token.Locator{Type: "trailer", URL: "https://r1.googlevideo.com/video"}, time.Now().Add(time.Hour))
 	handler := NewHandler(Options{Secret: secret})
-	for _, path := range []string{"/streamer/stream/", "/streamer/live/"} {
+	for _, path := range []string{"/api/v1/streams/", "/api/v1/live/"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path+raw, nil))
 		if response.Code != http.StatusUnauthorized {

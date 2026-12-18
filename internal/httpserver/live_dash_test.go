@@ -62,7 +62,7 @@ func TestDASHManifestRewritesBasesAndSegmentTemplates(t *testing.T) {
 			}
 		}
 	}
-	if !strings.HasPrefix(basePath, "/streamer/live/signed.token.value/resource/") {
+	if !strings.HasPrefix(basePath, "/streamer/api/v1/live/signed.token.value/resource/") {
 		t.Fatalf("BaseURL was not proxied: %q", basePath)
 	}
 	if !strings.Contains(mediaTemplate, "?d0=$Number%05d$&d1=$RepresentationID$") {
@@ -196,7 +196,7 @@ func TestDASHManifestRewritePreservesNamespaceMarkup(t *testing.T) {
 				sawTemplate = true
 				for _, attribute := range value.Attr {
 					if attribute.Name.Local == "media" &&
-						!strings.Contains(attribute.Value, "/streamer/live/signed.token.value/resource/") {
+						!strings.Contains(attribute.Value, "/streamer/api/v1/live/signed.token.value/resource/") {
 						t.Fatalf("segment template was not proxied: %q", attribute.Value)
 					}
 				}

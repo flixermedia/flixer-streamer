@@ -92,7 +92,7 @@ func NewControlClientWithSecretProvider(origin, service string, secret func() ([
 	}
 	return &ControlClient{
 		origin: strings.TrimRight(u.String(), "/"),
-		path:   "/api/internal/logger/" + service,
+		path:   "/api/v1/internal/logger/" + service,
 		secret: secret,
 		client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse

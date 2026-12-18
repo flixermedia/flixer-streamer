@@ -40,7 +40,7 @@ func TestLivePlaylistRewritesNestedSegmentsAndURIAttributes(t *testing.T) {
 	for _, line := range lines {
 		if strings.Contains(line, "/resource/") {
 			resourcePaths = append(resourcePaths, line)
-			if !strings.Contains(line, "/streamer/live/signed.token.value/resource/") {
+			if !strings.Contains(line, "/api/v1/live/signed.token.value/resource/") {
 				t.Errorf("rewritten URI lacks signed token: %q", line)
 			}
 		}
@@ -55,7 +55,7 @@ func TestLivePlaylistRewritesNestedSegmentsAndURIAttributes(t *testing.T) {
 			t.Errorf("resource %q was not registered", resourceID)
 			continue
 		}
-		resourceURI := "/streamer/live/signed.token.value/resource/" + resourceID
+		resourceURI := "/api/v1/live/signed.token.value/resource/" + resourceID
 		if _, err := url.ParseRequestURI(resourceURI); err != nil {
 			t.Errorf("resource path %q is invalid: %v", resourceURI, err)
 		}
@@ -125,27 +125,27 @@ func TestLiveEndpointRejectsLocalUpstreamAndExpiredToken(t *testing.T) {
 	handler := NewHandler(Options{Secret: secret})
 	localToken := createIPTVToken(t, secret, token.Locator{Type: "iptv", URL: "http://127.0.0.1:8080/master.m3u8"}, now.Add(time.Hour))
 	localResponse := httptest.NewRecorder()
-	handler.ServeHTTP(localResponse, httptest.NewRequest(http.MethodGet, "/streamer/live/"+localToken, nil))
+	handler.ServeHTTP(localResponse, httptest.NewRequest(http.MethodGet, "/api/v1/live/"+localToken, nil))
 	if localResponse.Code != http.StatusBadGateway {
 		t.Fatalf("private upstream status = %d, want %d", localResponse.Code, http.StatusBadGateway)
 	}
 
 	expiredToken := createIPTVToken(t, secret, token.Locator{Type: "iptv", URL: "https://8.8.8.8/master.m3u8"}, now.Add(-time.Second))
 	expiredResponse := httptest.NewRecorder()
-	handler.ServeHTTP(expiredResponse, httptest.NewRequest(http.MethodGet, "/streamer/live/"+expiredToken, nil))
+	handler.ServeHTTP(expiredResponse, httptest.NewRequest(http.MethodGet, "/api/v1/live/"+expiredToken, nil))
 	if expiredResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("expired token status = %d, want %d", expiredResponse.Code, http.StatusUnauthorized)
 	}
 
 	vodResponse := httptest.NewRecorder()
-	handler.ServeHTTP(vodResponse, httptest.NewRequest(http.MethodGet, "/streamer/live/"+createStreamToken(t, secret, "movies", "movie.mp4"), nil))
+	handler.ServeHTTP(vodResponse, httptest.NewRequest(http.MethodGet, "/api/v1/live/"+createStreamToken(t, secret, "movies", "movie.mp4"), nil))
 	if vodResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("VOD token on live endpoint status = %d, want %d", vodResponse.Code, http.StatusUnauthorized)
 	}
 
 	unsupportedToken := createIPTVToken(t, secret, token.Locator{Type: "smb", URL: "https://8.8.8.8/master.m3u8"}, now.Add(time.Hour))
 	unsupportedResponse := httptest.NewRecorder()
-	handler.ServeHTTP(unsupportedResponse, httptest.NewRequest(http.MethodGet, "/streamer/live/"+unsupportedToken, nil))
+	handler.ServeHTTP(unsupportedResponse, httptest.NewRequest(http.MethodGet, "/api/v1/live/"+unsupportedToken, nil))
 	if unsupportedResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("unsupported locator status = %d, want %d", unsupportedResponse.Code, http.StatusUnauthorized)
 	}
@@ -157,14 +157,14 @@ func TestLiveEndpointRejectsLocalUpstreamAndExpiredToken(t *testing.T) {
 	}
 	unmappedResponse := httptest.NewRecorder()
 	handler.ServeHTTP(unmappedResponse, httptest.NewRequest(http.MethodGet,
-		"/streamer/live/"+validToken+"/resource/"+resourceID, nil))
+		"/api/v1/live/"+validToken+"/resource/"+resourceID, nil))
 	if unmappedResponse.Code != http.StatusNotFound {
 		t.Fatalf("unmapped resource status = %d, want %d", unmappedResponse.Code, http.StatusNotFound)
 	}
 
 	expiredResourceResponse := httptest.NewRecorder()
 	handler.ServeHTTP(expiredResourceResponse, httptest.NewRequest(http.MethodGet,
-		"/streamer/live/"+expiredToken+"/resource/"+resourceID, nil))
+		"/api/v1/live/"+expiredToken+"/resource/"+resourceID, nil))
 	if expiredResourceResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("expired resource token status = %d, want %d", expiredResourceResponse.Code, http.StatusUnauthorized)
 	}

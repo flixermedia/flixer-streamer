@@ -423,7 +423,7 @@ func (p *liveProxy) registerReference(ctx context.Context, rawToken string, clai
 	if !ok {
 		return "", errors.New("too many live playlist resources")
 	}
-	return "/streamer/live/" + url.PathEscape(rawToken) + "/resource/" + id, nil
+	return "/streamer/api/v1/live/" + url.PathEscape(rawToken) + "/resource/" + id, nil
 }
 
 func (p *liveProxy) registerResource(claims token.Claims, target string, now time.Time) (string, bool) {

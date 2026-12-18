@@ -70,7 +70,7 @@ func (hooks *PluginHooks) sign(request *http.Request, context string, body []byt
 }
 
 func (hooks *PluginHooks) refresh(ctx context.Context) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, hooks.baseURL+"/api/streamer/plugins", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, hooks.baseURL+"/api/v1/streamer/plugins", nil)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (hooks *PluginHooks) Run(ctx context.Context, payload PluginHookRequest) (P
 	if err != nil {
 		return PluginHookResult{}, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, hooks.baseURL+"/api/streamer/plugin-hooks", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, hooks.baseURL+"/api/v1/streamer/plugin-hooks", bytes.NewReader(body))
 	if err != nil {
 		return PluginHookResult{}, err
 	}

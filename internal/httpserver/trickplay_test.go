@@ -48,17 +48,17 @@ func TestTrickplayServesIndexAndSheetWithValidToken(t *testing.T) {
 		body                             []byte
 	}{{http.MethodGet, "index.json", "application/json", "private, max-age=300", index}, {http.MethodGet, "0.jpg", "image/jpeg", "private, max-age=86400", sheet}} {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(test.method, "/streamer/trickplay/"+streamToken+"/"+test.name, nil))
+		handler.ServeHTTP(response, httptest.NewRequest(test.method, "/api/v1/streams/" + streamToken + "/trickplay/"+test.name, nil))
 		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != test.contentType || response.Header().Get("Cache-Control") != test.cache || !bytes.Equal(response.Body.Bytes(), test.body) {
 			t.Errorf("%s response = %d, headers %v, body %q", test.name, response.Code, response.Header(), response.Body.Bytes())
 		}
 	}
 	head := httptest.NewRecorder()
-	handler.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/streamer/trickplay/"+streamToken+"/0.jpg", nil))
+	handler.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/api/v1/streams/" + streamToken + "/trickplay/0.jpg", nil))
 	if head.Code != http.StatusOK || head.Body.Len() != 0 {
 		t.Errorf("HEAD response = %d, body %q", head.Code, head.Body.String())
 	}
-	rangeRequest := httptest.NewRequest(http.MethodGet, "/streamer/trickplay/"+streamToken+"/0.jpg", nil)
+	rangeRequest := httptest.NewRequest(http.MethodGet, "/api/v1/streams/" + streamToken + "/trickplay/0.jpg", nil)
 	rangeRequest.Header.Set("Range", "bytes=0-3")
 	ranged := httptest.NewRecorder()
 	handler.ServeHTTP(ranged, rangeRequest)
@@ -100,7 +100,7 @@ func TestTrickplayServesHLSImagePlaylistAndWidthScopedTiles(t *testing.T) {
 		{"320/tiles.m3u8", "0.jpg"},
 	} {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/streamer/trickplay/"+streamToken+"/"+test.name, nil))
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/streams/" + streamToken + "/trickplay/"+test.name, nil))
 		body := response.Body.String()
 		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/vnd.apple.mpegurl" ||
 			!strings.Contains(body, "#EXT-X-IMAGES-ONLY") || !strings.Contains(body, "#EXT-X-TILES:RESOLUTION=320x180,LAYOUT=10x10,DURATION=1.000") ||
@@ -110,7 +110,7 @@ func TestTrickplayServesHLSImagePlaylistAndWidthScopedTiles(t *testing.T) {
 	}
 
 	tile := httptest.NewRecorder()
-	handler.ServeHTTP(tile, httptest.NewRequest(http.MethodGet, "/streamer/trickplay/"+streamToken+"/320/1.jpg", nil))
+	handler.ServeHTTP(tile, httptest.NewRequest(http.MethodGet, "/api/v1/streams/" + streamToken + "/trickplay/320/1.jpg", nil))
 	if tile.Code != http.StatusOK || tile.Header().Get("Content-Type") != "image/jpeg" || !bytes.Equal(tile.Body.Bytes(), sheet) {
 		t.Errorf("tile response = %d, headers %v, body %q", tile.Code, tile.Header(), tile.Body.Bytes())
 	}
@@ -140,7 +140,7 @@ func TestTrickplayServesJellyscrubBIFSidecar(t *testing.T) {
 	streamToken := createStreamToken(t, secret, "movies", "17 Again (2009) - Bluray-1080p.mkv")
 
 	playlist := httptest.NewRecorder()
-	handler.ServeHTTP(playlist, httptest.NewRequest(http.MethodGet, "/streamer/trickplay/"+streamToken+"/tiles.m3u8", nil))
+	handler.ServeHTTP(playlist, httptest.NewRequest(http.MethodGet, "/api/v1/streams/" + streamToken + "/trickplay/tiles.m3u8", nil))
 	if playlist.Code != http.StatusOK || !strings.Contains(playlist.Body.String(), "#EXT-X-IMAGES-ONLY") ||
 		!strings.Contains(playlist.Body.String(), "#EXT-X-TILES:RESOLUTION=320x180,LAYOUT=1x1,DURATION=10.000") ||
 		!strings.Contains(playlist.Body.String(), "320/1.jpg") {
@@ -148,7 +148,7 @@ func TestTrickplayServesJellyscrubBIFSidecar(t *testing.T) {
 	}
 
 	tile := httptest.NewRecorder()
-	handler.ServeHTTP(tile, httptest.NewRequest(http.MethodGet, "/streamer/trickplay/"+streamToken+"/320/1.jpg", nil))
+	handler.ServeHTTP(tile, httptest.NewRequest(http.MethodGet, "/api/v1/streams/" + streamToken + "/trickplay/320/1.jpg", nil))
 	if tile.Code != http.StatusOK || tile.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("Jellyscrub tile = %d, headers %v", tile.Code, tile.Header())
 	}
@@ -255,12 +255,16 @@ func TestTrickplayMissingTraversalAndBadToken(t *testing.T) {
 		url  string
 		code int
 		want string
-	}{{"/streamer/trickplay/" + valid + "/9.jpg", http.StatusNotFound, "trickplay_not_available"}, {"/streamer/trickplay/" + valid + "/../index.json", http.StatusNotFound, "trickplay_not_available"}, {"/streamer/trickplay/not-a-token/index.json", http.StatusUnauthorized, "invalid_token"}} {
+	}{{"/api/v1/streams/" + valid + "/trickplay/9.jpg", http.StatusNotFound, "trickplay_not_available"}, {"/api/v1/streams/" + valid + "/trickplay/../index.json", http.StatusNotFound, "trickplay_not_available"}, {"/api/v1/streams/not-a-token/trickplay/index.json", http.StatusUnauthorized, "invalid_token"}} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.url, nil))
-		var body map[string]any
+		var body struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
 		_ = json.Unmarshal(response.Body.Bytes(), &body)
-		if response.Code != test.code || body["error"] != test.want {
+		if response.Code != test.code || body.Error.Code != test.want {
 			t.Errorf("GET %s = %d %v, want %d code %q", test.url, response.Code, body, test.code, test.want)
 		}
 	}
@@ -269,7 +273,7 @@ func TestTrickplayMissingTraversalAndBadToken(t *testing.T) {
 func TestTrickplayRejectsUnsupportedMethod(t *testing.T) {
 	handler := NewHandler(Options{Secret: []byte("test-secret-that-is-at-least-thirty-two-bytes")})
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/streamer/trickplay/no/index.json", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/streams/no/trickplay/index.json", nil))
 	if response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != "GET, HEAD" {
 		t.Fatalf("POST response = %d, Allow %q", response.Code, response.Header().Get("Allow"))
 	}

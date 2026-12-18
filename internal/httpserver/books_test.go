@@ -88,7 +88,7 @@ func TestHandleBookServesRangeAndRejectsBadLocator(t *testing.T) {
 		RootID:       "books",
 		RelativePath: "sample.epub",
 	}, true)
-	req := httptest.NewRequest(http.MethodGet, "/streamer/books/"+goodToken, nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/books/"+goodToken, nil)
 	req.Header.Set("Range", "bytes=4-7")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -109,7 +109,7 @@ func TestHandleBookServesRangeAndRejectsBadLocator(t *testing.T) {
 		RelativePath: "sample.epub",
 	}, true)
 	rec2 := httptest.NewRecorder()
-	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/streamer/books/"+badTypeToken, nil))
+	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/api/v1/books/"+badTypeToken, nil))
 	if rec2.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for non-book locator, got %d", rec2.Code)
 	}
@@ -121,7 +121,7 @@ func TestHandleBookServesRangeAndRejectsBadLocator(t *testing.T) {
 		RelativePath: "../etc/passwd",
 	}, true)
 	rec3 := httptest.NewRecorder()
-	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/streamer/books/"+traversalToken, nil))
+	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/api/v1/books/"+traversalToken, nil))
 	if rec3.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for traversal, got %d", rec3.Code)
 	}

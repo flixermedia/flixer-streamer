@@ -17,7 +17,7 @@ func quietLogger() *slog.Logger {
 
 func TestFetchReturnsConfig(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/sentry/config/streamer" {
+		if r.URL.Path != "/api/v1/sentry/config/streamer" {
 			t.Errorf("unexpected path %q", r.URL.Path)
 		}
 		_, _ = w.Write([]byte(`{"enabled":true,"dsn":" https://key@example.com/1 "}`))

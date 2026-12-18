@@ -20,9 +20,9 @@ func TestServiceEnrolsAndPreservesBaseLogging(t *testing.T) {
 	token := strings.Repeat("x", 43)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/internal/logger/streamer":
+		case "/api/v1/internal/logger/streamer":
 			json.NewEncoder(w).Encode(map[string]any{"endpoint": endpoint, "token": token, "expiresAt": time.Now().Add(time.Hour)})
-		case "/api/logs/batch":
+		case "/api/v1/logs":
 			if r.Header.Get("Authorization") != "Bearer "+token {
 				t.Error("wrong credential")
 			}
