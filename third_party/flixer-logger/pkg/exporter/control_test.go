@@ -20,7 +20,7 @@ import (
 func TestControlClientSignsAndValidates(t *testing.T) {
 	secret := strings.Repeat("s", 32)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/internal/logger/indexer" {
+		if r.URL.Path != "/api/v1/internal/logger/indexer" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		empty := sha256.Sum256(nil)
@@ -57,7 +57,7 @@ func TestUnixControlClient(t *testing.T) {
 		empty := sha256.Sum256(nil)
 		mac := hmac.New(sha256.New, []byte(secret))
 		fmt.Fprintf(mac, "flixer-indexer:v1:%s:GET:%s:%x", r.Header.Get("X-Indexer-Timestamp"), r.URL.Path, empty)
-		if r.URL.Path != "/api/internal/logger/streamer" || r.Header.Get("X-Indexer-Signature") != hex.EncodeToString(mac.Sum(nil)) {
+		if r.URL.Path != "/api/v1/internal/logger/streamer" || r.Header.Get("X-Indexer-Signature") != hex.EncodeToString(mac.Sum(nil)) {
 			t.Error("invalid control request")
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{

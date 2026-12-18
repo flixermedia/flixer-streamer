@@ -97,16 +97,14 @@ func (h *Handler) reportPermission(operation, path string, err error) {
 }
 
 func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
-	isRadioIngest := strings.HasPrefix(r.URL.Path, "/streamer/radio/ingest/")
+	if strings.HasPrefix(r.URL.Path, "/streamer/") {
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/streamer")
+	}
+	isRadioIngest := strings.HasPrefix(r.URL.Path, "/api/v1/radio/ingest/")
 	if !isRadioIngest && !h.applyCORS(w, r) {
 		h.writeError(w, http.StatusForbidden, "origin_not_allowed", "Origin is not allowed")
 		return
 	}
-	if !strings.HasPrefix(r.URL.Path, "/streamer/") {
-		http.NotFound(w, r)
-		return
-	}
-	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/streamer")
 	if r.Method == http.MethodOptions {
 		w.Header().Set("Allow", "GET, HEAD, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
@@ -115,58 +113,56 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	switch r.URL.Path {
-	case "/healthz":
+	switch {
+	case r.URL.Path == "/healthz":
 		h.handleHealth(w, r)
-	case "/stream/", "/stream":
+	case r.URL.Path == "/api/v1/streams" || r.URL.Path == "/api/v1/streams/":
 		h.writeError(w, http.StatusUnauthorized, "invalid_token", "A valid stream token is required")
-	case "/books/", "/books":
+	case r.URL.Path == "/api/v1/books" || r.URL.Path == "/api/v1/books/":
 		h.writeError(w, http.StatusUnauthorized, "invalid_token", "A valid book token is required")
-	default:
-		if strings.HasPrefix(r.URL.Path, "/trailer/") {
-			h.handleTrailer(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/live/") {
-			h.handleLive(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/books/") {
-			h.handleBook(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/stream/") {
+	case strings.HasPrefix(r.URL.Path, "/api/v1/streams/"):
+		rest := strings.TrimPrefix(r.URL.Path, "/api/v1/streams/")
+		token, sub, hasSub := strings.Cut(rest, "/")
+		if !hasSub || sub == "" {
+			r.URL.Path = "/stream/" + token
 			h.handleStream(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/admin/") {
-			h.handleAdmin(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/hls/") {
-			h.handleHLS(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/lyrics/") {
-			h.handleLyrics(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/subtitles/") {
-			h.handleSubtitles(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/trickplay/") {
-			h.handleTrickplay(w, r)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/info/") {
+		switch {
+		case sub == "info":
+			r.URL.Path = "/info/" + token
 			h.handleInfo(w, r)
-			return
+		case sub == "subtitles":
+			r.URL.Path = "/subtitles/" + token
+			h.handleSubtitles(w, r)
+		case sub == "lyrics":
+			r.URL.Path = "/lyrics/" + token
+			h.handleLyrics(w, r)
+		case strings.HasPrefix(sub, "hls/"):
+			r.URL.Path = "/hls/" + token + "/" + strings.TrimPrefix(sub, "hls/")
+			h.handleHLS(w, r)
+		case strings.HasPrefix(sub, "trickplay/"):
+			r.URL.Path = "/trickplay/" + token + "/" + strings.TrimPrefix(sub, "trickplay/")
+			h.handleTrickplay(w, r)
+		default:
+			http.NotFound(w, r)
 		}
-		if strings.HasPrefix(r.URL.Path, "/radio/") {
-			h.handleRadio(w, r)
-			return
-		}
+	case strings.HasPrefix(r.URL.Path, "/api/v1/trailers/"):
+		r.URL.Path = "/trailer/" + strings.TrimPrefix(r.URL.Path, "/api/v1/trailers/")
+		h.handleTrailer(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/v1/live/"):
+		r.URL.Path = "/live/" + strings.TrimPrefix(r.URL.Path, "/api/v1/live/")
+		h.handleLive(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/v1/books/"):
+		r.URL.Path = "/books/" + strings.TrimPrefix(r.URL.Path, "/api/v1/books/")
+		h.handleBook(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/v1/radio/"):
+		r.URL.Path = "/radio/" + strings.TrimPrefix(r.URL.Path, "/api/v1/radio/")
+		h.handleRadio(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/v1/admin/"):
+		r.URL.Path = "/admin/" + strings.TrimPrefix(r.URL.Path, "/api/v1/admin/")
+		h.handleAdmin(w, r)
+	default:
 		http.NotFound(w, r)
 	}
 }
@@ -177,13 +173,13 @@ func (h *Handler) handleHealth(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "version": appVersion(), "activeTranscodes": h.activeTranscodes()})
+	h.writeData(w, http.StatusOK, map[string]any{"status": "ok", "version": appVersion(), "activeTranscodes": h.activeTranscodes()})
 }
 
 func (h *Handler) activeTranscodes() int {
@@ -404,9 +400,7 @@ func (h *Handler) handleInfo(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(body)
+	h.writeData(w, http.StatusOK, body)
 }
 
 // availableHeights lists requested resolutions that are smaller than the source.
@@ -584,13 +578,23 @@ func (h *Handler) applyCORS(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+func (h *Handler) writeData(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+}
+
 func (h *Handler) writeError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{
-		"error":   code,
-		"message": message,
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]any{
+			"code":    code,
+			"message": message,
+			"details": nil,
+		},
 	})
 }
 

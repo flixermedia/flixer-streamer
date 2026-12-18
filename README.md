@@ -41,7 +41,7 @@ go build -o flixer-streamer ./cmd/flixer-streamer
 ./flixer-streamer
 ```
 
-Verify liveness with `curl http://localhost:8091/streamer/healthz`. For containers, run `docker build -t flixer-streamer:local .`.
+Verify liveness with `curl http://localhost:8091/healthz`. For containers, run `docker build -t flixer-streamer:local .`.
 
 ## Configuration
 
@@ -61,16 +61,16 @@ See [`.env.example`](.env.example) for all options.
 
 | Route | Function |
 | --- | --- |
-| `GET /streamer/healthz` | Service liveness check. |
-| `GET /streamer/info/{token}` | Playback metadata. |
-| `GET, HEAD /streamer/stream/{token}` | Authorized media delivery (`height`, `start`, `audioTrack`, `compat`). |
-| `GET, HEAD /streamer/hls/{token}/...` | Authorized VOD HLS playlist and segments. |
-| `GET /streamer/live/{token}` | Authorized IPTV live HLS playlist. |
-| `GET /streamer/live/{token}/resource/{id}` | Proxied live HLS resource. |
-| `GET /streamer/lyrics/{token}` | Sidecar lyrics. |
-| `GET /streamer/subtitles/{token}` | Sidecar subtitle listing or file. |
-| `GET, HEAD /streamer/trickplay/{token}/tiles.m3u8` | Trickplay HLS image playlist (plus legacy `index.json` / `{tile}.jpg`). |
-| `GET, DELETE /streamer/admin/sessions` | List or cancel active sessions (requires admin bearer key). |
+| `GET /healthz` | Service liveness check. |
+| `GET /api/v1/streams/{token}/info` | Playback metadata. |
+| `GET, HEAD /api/v1/streams/{token}` | Authorized media delivery (`height`, `start`, `audioTrack`, `compat`). |
+| `GET, HEAD /api/v1/streams/{token}/hls/...` | Authorized VOD HLS playlist and segments. |
+| `GET /api/v1/live/{token}` | Authorized IPTV live HLS playlist. |
+| `GET /api/v1/live/{token}/resource/{id}` | Proxied live HLS resource. |
+| `GET /api/v1/streams/{token}/lyrics` | Sidecar lyrics. |
+| `GET /api/v1/streams/{token}/subtitles` | Sidecar subtitle listing or file. |
+| `GET, HEAD /api/v1/streams/{token}/trickplay/tiles.m3u8` | Trickplay HLS image playlist (plus `index.json` / `{tile}.jpg`). |
+| `GET, DELETE /api/v1/admin/sessions` | List or cancel active sessions (requires admin bearer key). |
 
 See [`DESIGN.md`](DESIGN.md) for architecture and protocol details. Keep this service behind your trusted reverse proxy with HTTPS enabled.
 

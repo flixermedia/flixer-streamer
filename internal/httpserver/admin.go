@@ -44,7 +44,7 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	id, hasID := strings.CutPrefix(path, "sessions/")
 
 	switch {
-	case path == "transcode-cache/cleanup" && r.Method == http.MethodPost:
+	case path == "transcoding/cache" && r.Method == http.MethodDelete:
 		h.cleanupTranscodeCache(w)
 	case path == "transcoding/capabilities" && r.Method == http.MethodGet:
 		h.transcodingCapabilities(w, r)
@@ -61,9 +61,7 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		gpu := h.gpuCollector.Collect(r.Context(), hwAccel)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		h.writeData(w, http.StatusOK, map[string]any{
 			"transcodingAvailable": h.transcoder != nil,
 			"maxTranscodes":        maxConcurrent,
 			"activeTranscodes":     h.activeTranscodes(),
@@ -127,9 +125,7 @@ func (h *Handler) ffmpegExecutable() string {
 
 func (h *Handler) transcodingCapabilities(w http.ResponseWriter, r *http.Request) {
 	caps := transcode.ProbeCapabilities(r.Context(), h.ffmpegExecutable())
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(caps)
+	h.writeData(w, http.StatusOK, caps)
 }
 
 func (h *Handler) testTranscoding(w http.ResponseWriter, r *http.Request) {
@@ -151,9 +147,7 @@ func (h *Handler) testTranscoding(w http.ResponseWriter, r *http.Request) {
 		Threads:        body.Threads,
 		MaxBitrateKbps: int(body.MaxBitrateMbps * 1000),
 	})
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(result)
+	h.writeData(w, http.StatusOK, result)
 }
 
 func (h *Handler) cleanupTranscodeCache(w http.ResponseWriter) {
@@ -163,9 +157,7 @@ func (h *Handler) cleanupTranscodeCache(w http.ResponseWriter) {
 		h.writeError(w, http.StatusInternalServerError, "transcode_cache_cleanup_failed", "Could not clean transcode cache")
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]int{"removed": removed})
+	h.writeData(w, http.StatusOK, map[string]int{"removed": removed})
 }
 
 func removeExpiredTranscodeFiles(directory string, cutoff time.Time) (int, error) {

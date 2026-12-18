@@ -16,7 +16,7 @@ func TestFetchRootsSignsRequestAndParsesRoots(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/streamer/media-roots" {
+		if r.URL.Path != "/api/v1/streamer/media-roots" {
 			t.Errorf("path = %q", r.URL.Path)
 		}
 		mac := hmac.New(sha256.New, secret)

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const permissionErrorPath = "/api/indexer/permission-error"
+const permissionErrorPath = "/api/v1/indexer/permission-error"
 
 // PermissionReporter forwards filesystem permission failures to flixer so admins are notified.
 type PermissionReporter struct {

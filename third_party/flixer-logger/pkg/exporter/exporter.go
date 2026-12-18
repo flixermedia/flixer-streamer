@@ -124,7 +124,7 @@ func New(config Config) (*Exporter, error) {
 		config.CircuitCooldown < time.Millisecond || config.CircuitCooldown > time.Hour || config.OnError == nil {
 		return nil, errors.New("invalid exporter configuration")
 	}
-	u.Path = "/api/logs/batch"
+	u.Path = "/api/v1/logs"
 	config.Endpoint = u.String()
 	token := config.Token
 	config.Token = ""

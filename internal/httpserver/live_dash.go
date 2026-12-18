@@ -271,7 +271,7 @@ func (p *liveProxy) rewriteDASHBaseElement(
 		return nil, errors.New("too many live DASH resources")
 	}
 	escaped := url.PathEscape(rawToken)
-	proxyURL := "/streamer/live/" + escaped + "/resource/" + id + "/"
+	proxyURL := "/streamer/api/v1/live/" + escaped + "/resource/" + id + "/"
 	leading, trailing := dashTextWhitespace(body[rawFrom:rawUntil])
 	*replacements = append(*replacements, dashXMLReplacement{
 		from:  rawFrom,
@@ -483,7 +483,7 @@ func (p *liveProxy) registerDASHReference(
 	if !ok {
 		return "", errors.New("too many live DASH resources")
 	}
-	rewritten := "/streamer/live/" + url.PathEscape(rawToken) + "/resource/" + id
+	rewritten := "/streamer/api/v1/live/" + url.PathEscape(rawToken) + "/resource/" + id
 	for index, placeholder := range placeholders {
 		separator := "?"
 		if strings.Contains(rewritten, "?") {

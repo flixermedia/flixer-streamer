@@ -99,7 +99,8 @@ func (h *Handler) handleSubtitles(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"tracks": tracks})
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"items": tracks}})
 }
 
 // storedSubtitleDir is where the indexer keeps subtitles it could not write

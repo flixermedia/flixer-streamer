@@ -59,7 +59,7 @@ func Fetch(ctx context.Context, opts FetchOptions) Config {
 		opts.Logger = slog.Default()
 	}
 
-	endpoint := strings.TrimRight(opts.BaseURL, "/") + "/api/sentry/config/" + url.PathEscape(opts.App)
+	endpoint := strings.TrimRight(opts.BaseURL, "/") + "/api/v1/sentry/config/" + url.PathEscape(opts.App)
 	ctx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
 
