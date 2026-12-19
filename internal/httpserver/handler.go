@@ -114,7 +114,7 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
-	case r.URL.Path == "/healthz":
+	case r.URL.Path == "/healthz" || r.URL.Path == "/streamer/healthz":
 		h.handleHealth(w, r)
 	case r.URL.Path == "/api/v1/streams" || r.URL.Path == "/api/v1/streams/":
 		h.writeError(w, http.StatusUnauthorized, "invalid_token", "A valid stream token is required")
